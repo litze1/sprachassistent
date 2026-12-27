@@ -1,29 +1,177 @@
-import type { AppSettings } from '../lib/types'
+import { useState } from 'react'
+import type { AppSettings, ModelInfo, Theme } from '../lib/types'
+import { formatModelPrice } from '../lib/cost'
+import { sortModelsForDisplay, filterModels } from '../lib/models'
 
-interface SettingsProps {
+interface SettingsScreenProps {
   settings: AppSettings
   onUpdate: (s: AppSettings) => void
+  onTestConnection: () => Promise<void>
+  availableModels: ModelInfo[]
+  isLoadingModels: boolean
+  sessionCost: string
 }
 
-export function SettingsScreen({ settings, onUpdate }: SettingsProps) {
+export function SettingsScreen({
+  settings,
+  onUpdate,
+  onTestConnection,
+  availableModels,
+  isLoadingModels,
+  sessionCost,
+}: SettingsScreenProps) {
+  const [testStatus, setTestStatus] = useState<{ msg: string; type: 'success' | 'error' | 'none' }>({
+    msg: '',
+    type: 'none',
+  })
+  const [isTesting, setIsTesting] = useState(false)
+
+  const handleTest = async () => {
+    setIsTesting(true)
+    setTestStatus({ msg: 'Verbindung wird geprüft...', type: 'none' })
+    try {
+      await onTestConnection()
+      setTestStatus({ msg: 'Verbindung erfolgreich! ✅', type: 'success' })
+    } catch (err) {
+      setTestStatus({
+        msg: `Fehler: ${err instanceof Error ? err.message : 'Unbekannter Fehler'}`,
+        type: 'error',
+      })
+    } finally {
+      setIsTesting(false)
+    }
+  }
+
+  const sortedModels = sortModelsForDisplay(filterModels(availableModels, settings.onlyFreeModels))
+
   return (
-    <div className="p-4 space-y-4">
-      <h2 className="text-xl font-bold text-white">Einstellungen</h2>
-      <div className="space-y-2">
-        <label className="block text-sm text-gray-300">OpenRouter API-Key</label>
-        <input
-          type="password"
-          value={settings.apiKey}
-          onChange={(e) => onUpdate({ ...settings, apiKey: e.target.value })}
-          className="w-full p-2 bg-gray-800 text-white rounded border border-gray-600"
-          placeholder="sk-or-..."
-        />
-        <p className="text-xs text-gray-400">
-          Wird nur lokal gespeichert. Bitte monatliches Limit in OpenRouter einstellen.
-        </p>
-      </div>
-      <div className="text-sm text-gray-400 p-3 bg-gray-900 rounded">
-        Info: KI-Services senden Text an Drittanbieter. Keine sensiblen Daten.
+    <div className="p-4 space-y-6 max-w-2xl mx-auto pb-20">
+      <section className="space-y-4">
+        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          <span>⚙️</span> Einstellungen
+        </h2>
+
+        {/* API Key */}
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-gray-300">OpenRouter API-Key</label>
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={settings.apiKey}
+              onChange={(e) => onUpdate({ ...settings, apiKey: e.target.value })}
+              className="flex-grow p-2 bg-gray-900 text-white rounded border border-gray-700 focus:border-blue-500 outline-none transition-colors"
+              placeholder="sk-or-..."
+            />
+            <button
+              onClick={handleTest}
+              disabled={isTesting || !settings.apiKey}
+              className="px-3 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded text-sm font-medium transition-colors whitespace-nowrap"
+            >
+              {isTesting ? 'Lädt...' : 'Testen'}
+            </button>
+          </div>
+          {testStatus.type !== 'none' && (
+            <p className={`text-xs ${testStatus.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+              {testStatus.msg}
+            </p>
+          )}
+          <p className="text-xs text-gray-500 italic">
+            Der Key wird nur lokal in deinem Browser gespeichert.
+          </p>
+        </div>
+      </section>
+
+      {/* Modell-Auswahl */}
+      <section className="space-y-4 border-t border-gray-800 pt-6">
+        <h3 className="text-lg font-semibold text-white">KI-Modell</h3>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            id="onlyFree"
+            checked={settings.onlyFreeModels}
+            onChange={(e) => onUpdate({ ...settings, onlyFreeModels: e.target.checked })}
+            className="w-4 h-4 rounded border-gray-700 bg-gray-900 text-blue-600"
+          />
+          <label htmlFor="onlyFree" className="text-sm text-gray-300 select-none cursor-pointer">
+            Nur kostenlose Modelle anzeigen
+          </label>
+        </div>
+
+        <div className="space-y-2">
+          <label className="block text-sm font-medium text-gray-300">Haupt-Modell</label>
+          <select
+            value={settings.modelId}
+            onChange={(e) => onUpdate({ ...settings, modelId: e.target.value })}
+            disabled={isLoadingModels || sortedModels.length === 0}
+            className="w-full p-2 bg-gray-900 text-white rounded border border-gray-700 outline-none focus:border-blue-500 disabled:text-gray-600"
+          >
+            {isLoadingModels ? (
+              <option>Modelle werden geladen...</option>
+            ) : sortedModels.length === 0 ? (
+              <option>Keine Modelle verfügbar (Key prüfen)</option>
+            ) : (
+              <>
+                <option value="">-- Modell wählen --</option>
+                {sortedModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({formatModelPrice(m)})
+                  </option>
+                ))}
+              </>
+            )}
+          </select>
+        </div>
+
+        {/* Fallback Info */}
+        <div className="p-3 bg-gray-900 rounded border border-gray-800 space-y-2">
+          <h4 className="text-sm font-medium text-gray-300 flex items-center gap-1">
+            <span>🛡️</span> Automatischer Fallback
+          </h4>
+          <p className="text-xs text-gray-400">
+            Bei Fehlern (z.B. Limit erreicht) wird automatisch ein anderes kostenloses Modell probiert.
+          </p>
+        </div>
+      </section>
+
+      {/* Kosten & Sitzung */}
+      <section className="space-y-4 border-t border-gray-800 pt-6">
+        <h3 className="text-lg font-semibold text-white">Sitzung & Kosten</h3>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="p-3 bg-gray-900 rounded border border-gray-800">
+            <span className="block text-xs text-gray-500 uppercase">Aktuelle Sitzung</span>
+            <span className="text-lg font-mono text-blue-400">{sessionCost}</span>
+          </div>
+          <div className="p-3 bg-gray-900 rounded border border-gray-800">
+            <span className="block text-xs text-gray-500 uppercase">Limitierung</span>
+            <span className="text-xs text-gray-400">In OpenRouter einstellen</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Erscheinungsbild */}
+      <section className="space-y-4 border-t border-gray-800 pt-6">
+        <h3 className="text-lg font-semibold text-white">Erscheinungsbild</h3>
+        <div className="flex bg-gray-900 p-1 rounded-lg border border-gray-800">
+          {(['system', 'dark', 'light'] as Theme[]).map((t) => (
+            <button
+              key={t}
+              onClick={() => onUpdate({ ...settings, theme: t })}
+              className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${
+                settings.theme === t
+                  ? 'bg-blue-600 text-white shadow-lg'
+                  : 'text-gray-500 hover:text-gray-300'
+              }`}
+            >
+              {t === 'system' ? '💻 System' : t === 'dark' ? '🌙 Dunkel' : '☀️ Hell'}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="text-[10px] text-gray-600 text-center space-y-1 py-4">
+        <p>KI-Services senden Texte an Drittanbieter (OpenRouter/Modell-Provider).</p>
+        <p>Keine Passwörter oder private Daten in die KI-Modi eingeben.</p>
       </div>
     </div>
   )
