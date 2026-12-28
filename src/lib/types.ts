@@ -16,6 +16,19 @@ export interface ModelInfo {
   isFree: boolean
   pricing: ModelPricing
   contextLength?: number
+  /** Vom Modell unterstützte Parameter (z.B. response_format, structured_outputs). */
+  supportedParameters?: string[]
+}
+
+export interface DiagEntry {
+  at: string
+  requestedModel: string
+  usedModel?: string
+  httpStatus?: number
+  errorCode?: string | number
+  errorMessage?: string
+  errorMetadata?: unknown
+  success: boolean
 }
 
 export interface AppSettings {

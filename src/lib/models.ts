@@ -27,6 +27,9 @@ export function normalizeModel(raw: unknown): ModelInfo {
     isFree: pricing.prompt === 0 && pricing.completion === 0,
     pricing,
     contextLength: typeof record.context_length === 'number' ? record.context_length : undefined,
+    supportedParameters: Array.isArray(record.supported_parameters)
+      ? record.supported_parameters.filter((p): p is string => typeof p === 'string')
+      : undefined,
   }
 }
 

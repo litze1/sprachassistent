@@ -68,7 +68,6 @@ export function App() {
   const handleTestConnection = async () => {
     if (!settings.apiKey) throw new Error('Kein API-Key eingegeben.')
 
-    // Wir nehmen entweder das gewählte Modell oder das erste kostenlose
     const testModelId = settings.modelId || availableModels.find(m => m.isFree)?.id || 'google/gemma-2-9b-it:free'
 
     const provider = createOpenRouter({
@@ -77,14 +76,27 @@ export function App() {
       fallbackModelIds: [],
     })
 
-    const result = await provider.chat({
+    // (a) Key gültig
+    const keyInfo = await provider.testKey()
+    if (!keyInfo.label && keyInfo.limitRemaining === undefined && keyInfo.usage === undefined) {
+      // still ok if endpoint returns minimal; not a hard failure
+    }
+
+    // (b) einfache Textanfrage
+    const textResult = await provider.chat({
       messages: [{ role: 'user', content: 'Antworte nur mit "OK".' }],
       maxTokens: 5,
     })
-
-    if (!result.content.includes('OK')) {
-      throw new Error('Unerwartete Antwort vom Modell.')
+    if (!textResult.content.includes('OK')) {
+      throw new Error('Texttest: Unerwartete Antwort vom Modell.')
     }
+
+    // (c) JSON-Anfrage
+    await provider.chat({
+      messages: [{ role: 'user', content: 'Antworte als JSON: {"ok":true}' }],
+      maxTokens: 20,
+      jsonObject: true,
+    })
   }
 
   // Modell-Preise für die Kostenberechnung im Provider

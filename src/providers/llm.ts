@@ -29,6 +29,10 @@ export interface ChatRequest {
   /** `max_tokens` bewusst klein halten; die Modelle antworten kurz. */
   maxTokens?: number
   temperature?: number
+  /** Structured Outputs: JSON-Schema mit strict:true. */
+  jsonSchema?: { name: string; schema: unknown; strict?: boolean }
+  /** Wenn gesetzt, wird response_format=json_object genutzt (Fallback). */
+  jsonObject?: boolean
 }
 
 export interface LlmProvider {

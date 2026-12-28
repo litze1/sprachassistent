@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AppSettings, ModelInfo, Theme } from '../lib/types'
+import { getDiagnostics, clearDiagnostics } from '../providers/openrouter'
 import { formatModelPrice } from '../lib/cost'
 import { sortModelsForDisplay, filterModels } from '../lib/models'
 
@@ -25,13 +26,19 @@ export function SettingsScreen({
     type: 'none',
   })
   const [isTesting, setIsTesting] = useState(false)
+  const [diag, setDiag] = useState(getDiagnostics())
+  const refreshDiag = () => setDiag(getDiagnostics())
+  const copyDiag = async () => {
+    const text = JSON.stringify(diag, null, 2)
+    try { await navigator.clipboard.writeText(text) } catch { /* ignore */ }
+  }
 
   const handleTest = async () => {
     setIsTesting(true)
-    setTestStatus({ msg: 'Verbindung wird geprüft...', type: 'none' })
+    setTestStatus({ msg: 'Verbindung wird geprüft (3 Tests)...', type: 'none' })
     try {
       await onTestConnection()
-      setTestStatus({ msg: 'Verbindung erfolgreich! ✅', type: 'success' })
+      setTestStatus({ msg: 'Alle 3 Tests erfolgreich! ✅', type: 'success' })
     } catch (err) {
       setTestStatus({
         msg: `Fehler: ${err instanceof Error ? err.message : 'Unbekannter Fehler'}`,
@@ -39,6 +46,7 @@ export function SettingsScreen({
       })
     } finally {
       setIsTesting(false)
+      refreshDiag()
     }
   }
 
@@ -115,7 +123,7 @@ export function SettingsScreen({
                 <option value="">-- Modell wählen --</option>
                 {sortedModels.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({formatModelPrice(m)})
+                    {m.name} ({formatModelPrice(m)}){(m.supportedParameters ?? []).includes('response_format') || (m.supportedParameters ?? []).includes('structured_outputs') ? ' [SO]' : ''}
                   </option>
                 ))}
               </>
@@ -189,6 +197,29 @@ export function SettingsScreen({
               {t === 'system' ? '💻 System' : t === 'dark' ? '🌙 Dunkel' : '☀️ Hell'}
             </button>
           ))}
+        </div>
+      </section>
+
+      {/* Diagnose */}
+      <section className="space-y-2 border-t border-gray-800 pt-6">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-white">Diagnose (letzte 20 Anfragen)</h3>
+          <div className="flex gap-2">
+            <button onClick={refreshDiag} className="text-xs px-2 py-1 bg-gray-800 rounded">Aktualisieren</button>
+            <button onClick={copyDiag} className="text-xs px-2 py-1 bg-gray-800 rounded">Kopieren</button>
+            <button onClick={() => { clearDiagnostics(); refreshDiag() }} className="text-xs px-2 py-1 bg-gray-800 rounded">Leeren</button>
+          </div>
+        </div>
+        <div className="max-h-64 overflow-auto text-[10px] font-mono bg-gray-950 border border-gray-800 rounded p-2 space-y-1">
+          {diag.length === 0 ? (
+            <p className="text-gray-500">Noch keine Anfragen.</p>
+          ) : (
+            diag.map((d, i) => (
+              <div key={i} className={d.success ? 'text-green-400' : 'text-red-400'}>
+                {d.at} | req={d.requestedModel} | used={d.usedModel ?? '-'} | HTTP={d.httpStatus ?? '-'} | code={String(d.errorCode ?? '-')} | {d.errorMessage ?? 'OK'} {d.errorMetadata ? JSON.stringify(d.errorMetadata) : ''}
+              </div>
+            ))
+          )}
         </div>
       </section>
 

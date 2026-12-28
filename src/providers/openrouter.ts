@@ -13,7 +13,7 @@
  */
 
 import type { ChatRequest, ChatResult, LlmProvider, Usage } from './llm'
-import type { ModelInfo, ModelPricing } from '../lib/types'
+import type { ModelInfo, ModelPricing, DiagEntry } from '../lib/types'
 import { estimateCostUsd, formatCostUsd, formatTokens } from '../lib/cost'
 import { normalizeModel } from '../lib/models'
 
@@ -21,6 +21,16 @@ const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
 const MODEL_LIST_TIMEOUT_MS = 20_000
 const CHAT_TIMEOUT_MS = 60_000
 const MAX_MODELS = 8
+const DIAG_MAX = 20
+
+// Globaler Ringpuffer der letzten Diagnose-Einträge (ohne API-Key).
+const diagBuffer: DiagEntry[] = []
+export function getDiagnostics(): DiagEntry[] {
+  return [...diagBuffer]
+}
+export function clearDiagnostics(): void {
+  diagBuffer.length = 0
+}
 
 export interface OpenRouterConfig {
   apiKey: string
@@ -44,6 +54,10 @@ export interface OpenRouterLlm extends LlmProvider {
   refreshModels(onlyFree?: boolean): Promise<ModelInfo[]>
   /** Gesamtkosten der bisherigen Sitzung. */
   sessionCostUsd(): number
+  /** Letzte Diagnose-Einträge (ohne API-Key). */
+  diagnostics(): DiagEntry[]
+  /** Testet den Key per GET /api/v1/key. */
+  testKey(): Promise<{ label: string; limitRemaining?: number; usage?: number }>
 }
 
 export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
@@ -83,12 +97,25 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
   }
 
   async function requestChat(modelsToTry: string[], request: ChatRequest): Promise<ChatResult> {
-    const body = {
+    const body: Record<string, unknown> = {
       models: modelsToTry,
       messages: request.messages,
       ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
     }
+    if (request.jsonSchema) {
+      body.response_format = {
+        type: 'json_schema',
+        json_schema: {
+          name: request.jsonSchema.name,
+          strict: request.jsonSchema.strict ?? true,
+          schema: request.jsonSchema.schema,
+        },
+      }
+    } else if (request.jsonObject) {
+      body.response_format = { type: 'json_object' }
+    }
+
     const response = await withTimeout(
       fetchImpl(`${baseUrl}/chat/completions`, {
         method: 'POST',
@@ -103,27 +130,42 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       CHAT_TIMEOUT_MS,
     )
 
+    const rawBody = await safeText(response)
+    let payload: any = null
+    try { payload = rawBody ? JSON.parse(rawBody) : null } catch { payload = null }
+
     if (!response.ok) {
-      const bodyText = await safeText(response)
       const retryAfter = parseRetryAfter(response)
-      throw new OpenRouterHttpError(response.status, bodyText, retryAfter)
+      const err = payload?.error ?? {}
+      const code = err?.code ?? err?.type
+      const msg = err?.message ?? ''
+      recordDiag({ requestedModel: modelsToTry[0], usedModel: undefined, httpStatus: response.status, errorCode: code, errorMessage: msg, errorMetadata: err?.metadata, success: false })
+      throw new OpenRouterHttpError(response.status, rawBody, retryAfter, code, msg, err?.metadata)
     }
 
-    const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null } }>
-      model?: string
-      usage?: {
-        prompt_tokens?: number
-        completion_tokens?: number
-        total_tokens?: number
-        prompt_tokens_details?: { cached_tokens?: number }
-      }
-      error?: { message?: string }
+    // Fehler auch bei HTTP 200 prüfen
+    if (payload?.error) {
+      const err = payload.error
+      recordDiag({ requestedModel: modelsToTry[0], usedModel: payload?.model, httpStatus: response.status, errorCode: err?.code ?? err?.type, errorMessage: err?.message, errorMetadata: err?.metadata, success: false })
+      throw new OpenRouterHttpError(200, rawBody, undefined, err?.code ?? err?.type, err?.message, err?.metadata)
     }
-    if (payload?.error?.message) throw new Error(payload.error.message)
-    const msg = payload.choices?.[0]?.message
+    const choices = payload?.choices
+    if (!Array.isArray(choices) || choices.length === 0) {
+      recordDiag({ requestedModel: modelsToTry[0], usedModel: payload?.model, httpStatus: response.status, errorCode: 'no_choices', errorMessage: 'Keine choices in der Antwort.', errorMetadata: null, success: false })
+      throw new Error('Das Modell lieferte keine Antwort (keine choices).')
+    }
+    const choice0 = choices[0]
+    if (choice0?.error) {
+      const err = choice0.error
+      recordDiag({ requestedModel: modelsToTry[0], usedModel: payload?.model, httpStatus: response.status, errorCode: err?.code ?? err?.type, errorMessage: err?.message, errorMetadata: err?.metadata, success: false })
+      throw new OpenRouterHttpError(200, rawBody, undefined, err?.code ?? err?.type, err?.message, err?.metadata)
+    }
+    const msg = choice0?.message
     const content = msg?.content || msg?.reasoning || msg?.reasoning_content
-    if (!content) throw new Error('Das Modell lieferte keinen Text.')
+    if (!content) {
+      recordDiag({ requestedModel: modelsToTry[0], usedModel: payload?.model, httpStatus: response.status, errorCode: 'empty_content', errorMessage: 'Leerer Inhalt in choices[0].message.content.', errorMetadata: null, success: false })
+      throw new Error('Das Modell lieferte keinen Text.')
+    }
 
     const usedModelId = payload.model || modelsToTry[0]
     const promptTokens = payload.usage?.prompt_tokens ?? 0
@@ -134,6 +176,7 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       totalTokens: payload.usage?.total_tokens ?? promptTokens + completionTokens,
       promptCacheReadTokens: payload.usage?.prompt_tokens_details?.cached_tokens ?? 0,
     }
+    recordDiag({ requestedModel: modelsToTry[0], usedModel: usedModelId, httpStatus: response.status, errorCode: undefined, errorMessage: undefined, errorMetadata: undefined, success: true })
     return { content, modelId: usedModelId, usage }
   }
 
@@ -202,6 +245,31 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
     sessionCostUsd() {
       return sessionCostUsd
     },
+    diagnostics() {
+      return getDiagnostics()
+    },
+    async testKey() {
+      const response = await withTimeout(
+        fetchImpl(`${baseUrl}/auth/key`, {
+          headers: {
+            'Authorization': `Bearer ${config.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+        }),
+        MODEL_LIST_TIMEOUT_MS,
+      )
+      if (!response.ok) {
+        const text = await safeText(response)
+        const retryAfter = parseRetryAfter(response)
+        throw new OpenRouterHttpError(response.status, text, retryAfter)
+      }
+      const payload = (await response.json()) as { data?: { label?: string; limit_remaining?: number; usage?: number } }
+      return {
+        label: payload?.data?.label ?? '',
+        limitRemaining: payload?.data?.limit_remaining,
+        usage: payload?.data?.usage,
+      }
+    },
   }
 }
 
@@ -218,6 +286,9 @@ class OpenRouterHttpError extends Error {
     readonly status: number,
     readonly body: string,
     readonly retryAfter?: number,
+    readonly code?: string | number,
+    readonly apiMessage?: string,
+    readonly metadata?: unknown,
   ) {
     super(`HTTP ${status}`)
     this.name = 'OpenRouterHttpError'
@@ -264,6 +335,9 @@ function httpErrorText(status: number, body: string, retryAfter?: number): strin
     case 403:
       return 'Keine Berechtigung für dieses Modell (HTTP 403). Bitte Modelle/Freischaltung prüfen.'
     case 404:
+      if (raw.toLowerCase().includes('no endpoints found')) {
+        return `Das Modell unterstützt die angefragten Parameter nicht (No endpoints found).${detail}`
+      }
       return 'Das angeforderte Modell existiert nicht mehr (HTTP 404). Bitte ein anderes Modell wählen.'
     case 408:
       return `Die Anfrage hat zu lange gewartet (HTTP 408).${detail}`
@@ -313,4 +387,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function recordDiag(entry: Omit<DiagEntry, 'at'> & { at?: string }): void {
+  const full: DiagEntry = { at: entry.at ?? new Date().toISOString(), ...entry } as DiagEntry
+  diagBuffer.unshift(full)
+  if (diagBuffer.length > DIAG_MAX) diagBuffer.length = DIAG_MAX
 }
