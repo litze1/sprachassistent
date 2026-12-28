@@ -77,25 +77,24 @@ export function App() {
     })
 
     // (a) Key gültig
-    const keyInfo = await provider.testKey()
-    if (!keyInfo.label && keyInfo.limitRemaining === undefined && keyInfo.usage === undefined) {
-      // still ok if endpoint returns minimal; not a hard failure
-    }
+    await provider.testKey()
 
-    // (b) einfache Textanfrage
+    // (b) einfache Textanfrage (mit reasoning effort low, um Tokens zu sparen)
     const textResult = await provider.chat({
       messages: [{ role: 'user', content: 'Antworte nur mit "OK".' }],
-      maxTokens: 5,
+      maxTokens: 256,
+      reasoningEffort: 'low',
     })
     if (!textResult.content.includes('OK')) {
-      throw new Error('Texttest: Unerwartete Antwort vom Modell.')
+      throw new Error(`Texttest: Unerwartete Antwort vom Modell (${textResult.modelId}).`)
     }
 
     // (c) JSON-Anfrage
     await provider.chat({
       messages: [{ role: 'user', content: 'Antworte als JSON: {"ok":true}' }],
-      maxTokens: 20,
+      maxTokens: 256,
       jsonObject: true,
+      reasoningEffort: 'low',
     })
   }
 

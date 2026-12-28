@@ -18,6 +18,20 @@ function parsePricing(raw: unknown): ModelPricing {
 }
 
 /** Normalisiert ein Element aus `/models` zu unserem Modell-Objekt. */
+export function isReasoningModel(m: ModelInfo): boolean {
+  const id = m.id.toLowerCase()
+  const name = m.name.toLowerCase()
+  return (
+    id.includes('reasoning') ||
+    id.includes('r1') ||
+    id.includes('o1') ||
+    id.includes('o3') ||
+    id.includes('o4') ||
+    name.includes('reasoning') ||
+    (m.supportedParameters ?? []).includes('reasoning')
+  )
+}
+
 export function normalizeModel(raw: unknown): ModelInfo {
   const record = asRecord(raw)
   const pricing = parsePricing(record.pricing)

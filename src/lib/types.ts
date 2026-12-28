@@ -28,6 +28,14 @@ export interface DiagEntry {
   errorCode?: string | number
   errorMessage?: string
   errorMetadata?: unknown
+  finishReason?: string
+  contentLength?: number
+  contentType?: string
+  hasReasoning?: boolean
+  completionTokens?: number
+  reasoningTokens?: number
+  maxTokens?: number
+  rawSnippet?: string
   success: boolean
 }
 

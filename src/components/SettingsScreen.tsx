@@ -216,7 +216,7 @@ export function SettingsScreen({
           ) : (
             diag.map((d, i) => (
               <div key={i} className={d.success ? 'text-green-400' : 'text-red-400'}>
-                {d.at} | req={d.requestedModel} | used={d.usedModel ?? '-'} | HTTP={d.httpStatus ?? '-'} | code={String(d.errorCode ?? '-')} | {d.errorMessage ?? 'OK'} {d.errorMetadata ? JSON.stringify(d.errorMetadata) : ''}
+                {d.at} | req={d.requestedModel} | used={d.usedModel ?? '-'} | HTTP={d.httpStatus ?? '-'} | code={String(d.errorCode ?? '-')} | finish={d.finishReason ?? '-'} | contentLen={d.contentLength ?? 0} | type={d.contentType ?? '-'} | reasoning={d.hasReasoning ? 'yes' : 'no'} | complTok={d.completionTokens ?? 0} | reasTok={d.reasoningTokens ?? 0} | maxTok={d.maxTokens ?? 0} | {d.errorMessage ?? 'OK'} {d.errorMetadata ? JSON.stringify(d.errorMetadata) : ''} {d.rawSnippet ? `| raw=${d.rawSnippet}` : ''}
               </div>
             ))
           )}

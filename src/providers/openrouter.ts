@@ -47,6 +47,10 @@ export interface OpenRouterConfig {
 export interface ChatOptions extends ChatRequest {
   /** Optional: Preise pro Modell aus `/models`, für die Kostenanzeige. */
   pricesByModelId?: Record<string, ModelPricing | undefined>
+  reasoningEffort?: 'low' | 'medium' | 'high'
+  excludeReasoning?: boolean
+  jsonSchema?: { name: string; schema: unknown; strict?: boolean }
+  jsonObject?: boolean
 }
 
 export interface OpenRouterLlm extends LlmProvider {
@@ -97,11 +101,20 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
   }
 
   async function requestChat(modelsToTry: string[], request: ChatRequest): Promise<ChatResult> {
+    const maxTokens = request.maxTokens ?? 1024
     const body: Record<string, unknown> = {
       models: modelsToTry,
       messages: request.messages,
-      ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
+      max_tokens: maxTokens,
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+    }
+    // Reasoning-Parameter, falls das Modell es unterstützt (niedriger Aufwand, um
+    // Tokens nicht ins Nachdenken zu stecken). OpenRouter akzeptiert 'reasoning'.
+    if (request.reasoningEffort) {
+      body.reasoning = { effort: request.reasoningEffort }
+    }
+    if (request.excludeReasoning) {
+      body.reasoning = { exclude: true }
     }
     if (request.jsonSchema) {
       body.response_format = {
@@ -161,23 +174,75 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       throw new OpenRouterHttpError(200, rawBody, undefined, err?.code ?? err?.type, err?.message, err?.metadata)
     }
     const msg = choice0?.message
-    const content = msg?.content || msg?.reasoning || msg?.reasoning_content
-    if (!content) {
-      recordDiag({ requestedModel: modelsToTry[0], usedModel: payload?.model, httpStatus: response.status, errorCode: 'empty_content', errorMessage: 'Leerer Inhalt in choices[0].message.content.', errorMetadata: null, success: false })
-      throw new Error('Das Modell lieferte keinen Text.')
+    const rawContent = msg?.content
+    let content: string | null = null
+    let contentType = 'unknown'
+    if (typeof rawContent === 'string') {
+      content = rawContent
+      contentType = 'string'
+    } else if (Array.isArray(rawContent)) {
+      content = rawContent
+        .map((part: any) => (typeof part === 'string' ? part : part?.text ?? part?.content ?? ''))
+        .join('')
+      contentType = 'array'
+    } else if (rawContent === null || rawContent === undefined) {
+      contentType = String(rawContent)
+    }
+    const hasReasoning = !!(msg?.reasoning || msg?.reasoning_content)
+    const finishReason = choice0?.finish_reason
+    const completionTokens = payload.usage?.completion_tokens ?? 0
+    const reasoningTokens = payload.usage?.completion_tokens_details?.reasoning_tokens
+    if (!content || !content.trim()) {
+      let msg2 = 'Das Modell lieferte keinen Text.'
+      if (finishReason === 'length') {
+        msg2 = 'Das Modell hat sein Token-Limit zum Nachdenken verbraucht.'
+      }
+      recordDiag({
+        requestedModel: modelsToTry[0],
+        usedModel: payload?.model,
+        httpStatus: response.status,
+        errorCode: 'empty_content',
+        errorMessage: msg2,
+        errorMetadata: null,
+        finishReason,
+        contentLength: content?.length ?? 0,
+        contentType,
+        hasReasoning,
+        completionTokens,
+        reasoningTokens,
+        maxTokens,
+        rawSnippet: rawBody.slice(0, 300),
+        success: false,
+      })
+      throw new Error(msg2)
     }
 
     const usedModelId = payload.model || modelsToTry[0]
     const promptTokens = payload.usage?.prompt_tokens ?? 0
-    const completionTokens = payload.usage?.completion_tokens ?? 0
     const usage: Usage = {
       promptTokens,
       completionTokens,
       totalTokens: payload.usage?.total_tokens ?? promptTokens + completionTokens,
       promptCacheReadTokens: payload.usage?.prompt_tokens_details?.cached_tokens ?? 0,
     }
-    recordDiag({ requestedModel: modelsToTry[0], usedModel: usedModelId, httpStatus: response.status, errorCode: undefined, errorMessage: undefined, errorMetadata: undefined, success: true })
-    return { content, modelId: usedModelId, usage }
+    recordDiag({
+      requestedModel: modelsToTry[0],
+      usedModel: usedModelId,
+      httpStatus: response.status,
+      errorCode: undefined,
+      errorMessage: undefined,
+      errorMetadata: undefined,
+      finishReason,
+      contentLength: content.length,
+      contentType,
+      hasReasoning,
+      completionTokens,
+      reasoningTokens,
+      maxTokens,
+      rawSnippet: rawBody.slice(0, 300),
+      success: true,
+    })
+    return { content: content!, modelId: usedModelId, usage }
   }
 
   async function run(modelsToTry: string[], options: ChatOptions): Promise<ChatResult> {
@@ -192,6 +257,10 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
           messages: options.messages,
           maxTokens: options.maxTokens,
           temperature: options.temperature,
+          reasoningEffort: options.reasoningEffort,
+          excludeReasoning: options.excludeReasoning,
+          jsonSchema: options.jsonSchema,
+          jsonObject: options.jsonObject,
         })
         const price = options.pricesByModelId?.[result.modelId]
         sessionCostUsd += estimateCostUsd(

@@ -33,6 +33,10 @@ export interface ChatRequest {
   jsonSchema?: { name: string; schema: unknown; strict?: boolean }
   /** Wenn gesetzt, wird response_format=json_object genutzt (Fallback). */
   jsonObject?: boolean
+  /** Reasoning-Aufwand (low/medium/high), falls das Modell es unterstützt. */
+  reasoningEffort?: 'low' | 'medium' | 'high'
+  /** Reasoning aus der Antwort ausschließen, falls unterstützt. */
+  excludeReasoning?: boolean
 }
 
 export interface LlmProvider {
