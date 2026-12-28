@@ -160,10 +160,18 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
         return result
       } catch (error) {
         lastError = error
-        // Nur bei 429 ein weiterer Versuch, mit Wartezeit aus dem Header
-        if (error instanceof OpenRouterHttpError && error.status === 429 && attempts < maxAttempts) {
-          const waitMs = (error.retryAfter ?? 5) * 1000
-          await sleep(waitMs)
+        const is429 = error instanceof OpenRouterHttpError && error.status === 429
+        const isEmptyContent = error instanceof Error && error.message.includes('lieferte keinen Text')
+        // 429: einmal mit Wartezeit wiederholen. Leere Antwort: einmal kurz
+        // wiederholen, da openrouter/free bei jedem Aufruf ein anderes freies
+        // Modell wählt und manche leer antworten.
+        if ((is429 || isEmptyContent) && attempts < maxAttempts) {
+          if (is429) {
+            const waitMs = ((error as OpenRouterHttpError).retryAfter ?? 5) * 1000
+            await sleep(waitMs)
+          } else {
+            await sleep(800)
+          }
           continue
         }
         break
