@@ -129,9 +129,32 @@ export function SettingsScreen({
             <span>🛡️</span> Automatischer Fallback
           </h4>
           <p className="text-xs text-gray-400">
-            Bei Fehlern (z.B. Limit erreicht) wird automatisch ein anderes kostenloses Modell probiert.
+            Bei Fehlern (z.B. Limit erreicht) wird automatisch das nächste Modell in der Liste probiert.
           </p>
         </div>
+
+        {/* Hinweis zu Tageslimit */}
+        <div className="p-3 bg-yellow-950/40 rounded border border-yellow-900 space-y-2">
+          <h4 className="text-sm font-medium text-yellow-300 flex items-center gap-1">
+            <span>⚠️</span> Tageslimit der Free-Modelle
+          </h4>
+          <p className="text-xs text-yellow-200/80">
+            Ohne Guthaben sind 50 Anfragen pro Tag möglich. Bei OpenRouter-Guthaben steigt das Limit deutlich.
+            Alle kostenlosen Modelle teilen sich ein Minuten-Kontingent pro Konto.
+          </p>
+        </div>
+
+        {/* Warnung bei bezahlten Modellen */}
+        {availableModels.some((m) => settings.fallbackModelIds.includes(m.id) && !m.isFree) && (
+          <div className="p-3 bg-red-950/40 rounded border border-red-900 space-y-2">
+            <h4 className="text-sm font-medium text-red-300 flex items-center gap-1">
+              <span>💳</span> Bezahlte Modelle in der Fallback-Liste
+            </h4>
+            <p className="text-xs text-red-200/80">
+              Enthält die Liste ein bezahltes Modell, wird bei Fehlern abgerechnet.
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Kosten & Sitzung */}

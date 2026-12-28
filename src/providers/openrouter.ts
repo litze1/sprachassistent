@@ -2,9 +2,13 @@
  * OpenRouter-LLM-Provider.
  *
  * - Modellliste wird zur Laufzeit von `/models` geladen (nie aus dem Code).
- * - Beim ersten Fehler (429/5xx) wird der nächste Modell aus der Fallback-Kette
- *   probiert. Fehler werden in Deutsch verständlich formuliert, nie rohe
- *   Technikmeldungen an die Oberfläche gegeben.
+ * - Fallback nutzt OpenRouters eingebauten Mechanismus: eine einzelne Anfrage
+ *   mit `models`-Array in Prioritätsreihenfolge. Keine mehrfachen schnellen
+ *   Wiederholungen, um das gemeinsame Minutenlimit der Free-Modelle nicht zu
+ *   verbrauchen.
+ * - Bei HTTP 429 wird genau EIN Wiederholungsversuch mit Wartezeit aus dem
+ *   Antwort-Header (X-RateLimit-Reset) unternommen.
+ * - Fehler werden in Deutsch verständlich formuliert, nie rohe Technikmeldungen.
  * - Der API-Key wird nur als Header gesendet und nie geloggt.
  */
 
@@ -16,7 +20,7 @@ import { normalizeModel } from '../lib/models'
 const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
 const MODEL_LIST_TIMEOUT_MS = 20_000
 const CHAT_TIMEOUT_MS = 60_000
-const MAX_ATTEMPTS = 8
+const MAX_MODELS = 8
 
 export interface OpenRouterConfig {
   apiKey: string
@@ -56,7 +60,7 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       seen.add(id)
       out.push(id)
     }
-    return out.slice(0, MAX_ATTEMPTS)
+    return out.slice(0, MAX_MODELS)
   }
 
   async function fetchModels(onlyFree: boolean): Promise<ModelInfo[]> {
@@ -78,9 +82,9 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       .filter((m) => !onlyFree || m.isFree)
   }
 
-  async function requestChat(modelId: string, request: ChatRequest): Promise<ChatResult> {
+  async function requestChat(modelsToTry: string[], request: ChatRequest): Promise<ChatResult> {
     const body = {
-      model: modelId,
+      models: modelsToTry,
       messages: request.messages,
       ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
@@ -100,11 +104,14 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
     )
 
     if (!response.ok) {
-      throw new OpenRouterHttpError(response.status, await safeText(response))
+      const bodyText = await safeText(response)
+      const retryAfter = parseRetryAfter(response)
+      throw new OpenRouterHttpError(response.status, bodyText, retryAfter)
     }
 
     const payload = (await response.json()) as {
       choices?: Array<{ message?: { content?: string | null } }>
+      model?: string
       usage?: {
         prompt_tokens?: number
         completion_tokens?: number
@@ -117,6 +124,7 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
     const content = payload.choices?.[0]?.message?.content
     if (!content) throw new Error('Das Modell lieferte keinen Text.')
 
+    const usedModelId = payload.model || modelsToTry[0]
     const promptTokens = payload.usage?.prompt_tokens ?? 0
     const completionTokens = payload.usage?.completion_tokens ?? 0
     const usage: Usage = {
@@ -125,15 +133,23 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       totalTokens: payload.usage?.total_tokens ?? promptTokens + completionTokens,
       promptCacheReadTokens: payload.usage?.prompt_tokens_details?.cached_tokens ?? 0,
     }
-    return { content, modelId, usage }
+    return { content, modelId: usedModelId, usage }
   }
 
   async function run(modelsToTry: string[], options: ChatOptions): Promise<ChatResult> {
     let lastError: unknown = null
-    for (const modelId of modelsToTry) {
+    let attempts = 0
+    const maxAttempts = 2 // Erstversuch + maximal ein Wiederholungsversuch
+
+    while (attempts < maxAttempts) {
+      attempts++
       try {
-        const result = await requestChat(modelId, options)
-        const price = options.pricesByModelId?.[modelId]
+        const result = await requestChat(modelsToTry, {
+          messages: options.messages,
+          maxTokens: options.maxTokens,
+          temperature: options.temperature,
+        })
+        const price = options.pricesByModelId?.[result.modelId]
         sessionCostUsd += estimateCostUsd(
           result.usage.promptTokens,
           result.usage.completionTokens,
@@ -143,8 +159,13 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
         return result
       } catch (error) {
         lastError = error
-        if (!isRetryable(error)) break // 4xx ohne Retry: sofort zum Nutzer
-        // 429/5xx: nächstes Modell in der Kette
+        // Nur bei 429 ein weiterer Versuch, mit Wartezeit aus dem Header
+        if (error instanceof OpenRouterHttpError && error.status === 429 && attempts < maxAttempts) {
+          const waitMs = (error.retryAfter ?? 5) * 1000
+          await sleep(waitMs)
+          continue
+        }
+        break
       }
     }
     throw new Error(toGermanError(lastError))
@@ -187,28 +208,46 @@ class OpenRouterHttpError extends Error {
   constructor(
     readonly status: number,
     readonly body: string,
+    readonly retryAfter?: number,
   ) {
     super(`HTTP ${status}`)
     this.name = 'OpenRouterHttpError'
   }
 }
 
-function isRetryable(error: unknown): boolean {
-  return error instanceof OpenRouterHttpError && (error.status === 429 || error.status >= 500)
+function parseRetryAfter(response: Response): number | undefined {
+  const reset = response.headers.get('X-RateLimit-Reset')
+  if (reset) {
+    const resetMs = parseInt(reset, 10) * 1000
+    if (!isNaN(resetMs)) {
+      const waitSec = Math.ceil((resetMs - Date.now()) / 1000)
+      return Math.max(1, Math.min(waitSec, 60))
+    }
+  }
+  const retryAfter = response.headers.get('Retry-After')
+  if (retryAfter) {
+    const sec = parseInt(retryAfter, 10)
+    if (!isNaN(sec)) return Math.max(1, Math.min(sec, 60))
+  }
+  return undefined
 }
 
 function toGermanError(error: unknown): string {
-  if (error instanceof OpenRouterHttpError) return httpErrorText(error.status, error.body)
+  if (error instanceof OpenRouterHttpError) return httpErrorText(error.status, error.body, error.retryAfter)
   if (error instanceof Error && error.message) return error.message
   return 'Unbekannter Fehler beim Anfragen des Sprachassistenten.'
 }
 
-function httpErrorText(status: number, body: string): string {
+function httpErrorText(status: number, body: string, retryAfter?: number): string {
   const raw = extractOpenRouterMessage(body)
   const detail = raw ? ` Details: ${raw}` : ''
+  const wait = retryAfter ? ` Bitte in ${retryAfter} Sekunden erneut versuchen.` : ''
   switch (status) {
     case 429:
-      return `Das Kontingent ist für dieses Modell kurz erschöpft (HTTP 429). ${detail}`
+      if (raw.toLowerCase().includes('daily') || raw.toLowerCase().includes('tag')) {
+        return `Das Tageslimit der kostenlosen Modelle ist erreicht (50 Anfragen pro Tag ohne Guthaben).${detail}${wait} Tipp: Bei OpenRouter Guthaben aufladen erhöht das Limit.`
+      }
+      return `Das Minutenlimit ist kurz erschöpft (alle kostenlosen Modelle teilen sich ein Kontingent).${detail}${wait}`
     case 401:
       return 'Der API-Key ist falsch oder wurde abgeleitet. Bitte in den Einstellungen prüfen.'
     case 402:
@@ -261,4 +300,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       },
     )
   })
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }

@@ -49,7 +49,7 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
-  modelId: '',
+  modelId: 'openrouter/free',
   fallbackModelIds: [],
   onlyFreeModels: true,
   theme: 'system',
