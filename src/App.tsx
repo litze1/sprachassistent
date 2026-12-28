@@ -94,7 +94,7 @@ export function App() {
     // (c) JSON-Anfrage
     await provider.chat({
       messages: [{ role: 'user', content: 'Antworte als JSON: {"ok":true}' }],
-      maxTokens: 256,
+      maxTokens: settings.maxTokensText ?? 2048,
       jsonObject: true,
       reasoningEffort: 'low',
     })
