@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { SettingsScreen } from './components/SettingsScreen'
 import { ModeTabs } from './components/ModeTabs'
 import { ListeScreen } from './components/ListeScreen'
+import { TerminScreen } from './components/TerminScreen'
 import type { AppSettings, ModelInfo } from './lib/types'
 import { DEFAULT_SETTINGS } from './lib/types'
 import { loadSettings, saveSettings } from './lib/storage'
@@ -139,6 +140,8 @@ export function App() {
             />
             {settings.lastMode === 'liste' ? (
               <ListeScreen settings={settings} />
+            ) : settings.lastMode === 'termin' ? (
+              <TerminScreen settings={settings} />
             ) : (
               <div className="flex-grow flex items-center justify-center p-8 text-center text-gray-500">
                 <div className="space-y-4">
