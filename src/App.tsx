@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { SettingsScreen } from './components/SettingsScreen'
 import { ModeTabs } from './components/ModeTabs'
+import { ListeScreen } from './components/ListeScreen'
 import type { AppSettings, ModelInfo } from './lib/types'
 import { DEFAULT_SETTINGS } from './lib/types'
 import { loadSettings, saveSettings } from './lib/storage'
@@ -136,23 +137,26 @@ export function App() {
               active={settings.lastMode}
               onChange={(m) => handleUpdateSettings({ ...settings, lastMode: m })}
             />
-            <div className="flex-grow flex items-center justify-center p-8 text-center text-gray-500">
-              <div className="space-y-4">
-                <div className="text-6xl opacity-20">✨</div>
-                <p className="max-w-xs">
-                  Modus <strong>{settings.lastMode}</strong> ist bereit.<br/>
-                  Funktionen folgen in Phase 2 & 3.
-                </p>
-                {!settings.apiKey && (
-                  <button
-                    onClick={() => setActiveTab('settings')}
-                    className="text-blue-500 font-medium hover:underline"
-                  >
-                    Zuerst API-Key einrichten →
-                  </button>
-                )}
+            {settings.lastMode === 'liste' ? (
+              <ListeScreen settings={settings} />
+            ) : (
+              <div className="flex-grow flex items-center justify-center p-8 text-center text-gray-500">
+                <div className="space-y-4">
+                  <div className="text-6xl opacity-20">✨</div>
+                  <p className="max-w-xs">
+                    Modus <strong>{settings.lastMode}</strong> folgt in Phase 3.
+                  </p>
+                  {!settings.apiKey && (
+                    <button
+                      onClick={() => setActiveTab('settings')}
+                      className="text-blue-500 font-medium hover:underline"
+                    >
+                      Zuerst API-Key einrichten →
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         ) : (
           <SettingsScreen
