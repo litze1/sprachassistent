@@ -110,7 +110,7 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
     }
 
     const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>
+      choices?: Array<{ message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null } }>
       model?: string
       usage?: {
         prompt_tokens?: number
@@ -121,7 +121,8 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       error?: { message?: string }
     }
     if (payload?.error?.message) throw new Error(payload.error.message)
-    const content = payload.choices?.[0]?.message?.content
+    const msg = payload.choices?.[0]?.message
+    const content = msg?.content || msg?.reasoning || msg?.reasoning_content
     if (!content) throw new Error('Das Modell lieferte keinen Text.')
 
     const usedModelId = payload.model || modelsToTry[0]
