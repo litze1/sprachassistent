@@ -3,17 +3,20 @@ import { SettingsScreen } from './components/SettingsScreen'
 import { ModeTabs } from './components/ModeTabs'
 import { ListeScreen } from './components/ListeScreen'
 import { TerminScreen } from './components/TerminScreen'
+import { NachrichtScreen } from './components/NachrichtScreen'
+import { UebersetzenScreen } from './components/UebersetzenScreen'
 import type { AppSettings, ModelInfo } from './lib/types'
 import { DEFAULT_SETTINGS } from './lib/types'
 import { loadSettings, saveSettings } from './lib/storage'
 import { createOpenRouter, formatSessionCost } from './providers/openrouter'
+import { estimateCostUsd } from './lib/cost'
 
 export function App() {
   const [activeTab, setActiveTab] = useState<'home' | 'settings'>('home')
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([])
   const [isLoadingModels, setIsLoadingModels] = useState(false)
-  const [sessionCost] = useState(0)
+  const [sessionCost, setSessionCost] = useState(0)
   const [isLoaded, setIsLoaded] = useState(false)
 
   // Settings laden
@@ -46,6 +49,9 @@ export function App() {
       modelId: settings.modelId,
       fallbackModelIds: settings.fallbackModelIds,
       useReasoningParam: settings.useReasoningParam,
+      onUsage: (result, price) => {
+        setSessionCost((prev) => prev + estimateCostUsd(result.usage.promptTokens, result.usage.completionTokens, price))
+      },
     })
 
     setIsLoadingModels(true)
@@ -142,6 +148,10 @@ export function App() {
               <ListeScreen settings={settings} />
             ) : settings.lastMode === 'termin' ? (
               <TerminScreen settings={settings} />
+            ) : settings.lastMode === 'nachricht' ? (
+              <NachrichtScreen settings={settings} />
+            ) : settings.lastMode === 'uebersetzen' ? (
+              <UebersetzenScreen settings={settings} />
             ) : (
               <div className="flex-grow flex items-center justify-center p-8 text-center text-gray-500">
                 <div className="space-y-4">

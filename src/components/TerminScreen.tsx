@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createOpenRouter } from '../providers/openrouter'
+import { MicButton } from './MicButton'
 import type { AppSettings } from '../lib/types'
 import { SYSTEM_PROMPTS } from '../lib/prompts'
 
@@ -61,6 +62,9 @@ export function TerminScreen({ settings }: { settings: AppSettings }) {
     <div className="p-4 space-y-4 max-w-2xl mx-auto">
       <h2 className="text-xl font-bold">Termin</h2>
       <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={4} className="w-full p-2 bg-gray-900 text-white rounded border border-gray-700" placeholder="Beschreibe den Termin…" />
+      <div className="flex justify-end">
+        <MicButton lang="de-DE" onText={(t) => setInput((prev) => (prev ? prev + ' ' + t : t))} />
+      </div>
       <button onClick={handleGenerate} disabled={loading} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 text-white rounded">{loading ? 'Lädt…' : 'Termin erstellen'}</button>
       {error && <p className="text-red-400 text-sm">{error}</p>}
       {termin && (

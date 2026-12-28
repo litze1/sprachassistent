@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createOpenRouter } from '../providers/openrouter'
+import { MicButton } from './MicButton'
 import type { AppSettings } from '../lib/types'
 import { SYSTEM_PROMPTS } from '../lib/prompts'
 import { formatListForShare } from '../lib/shareList'
@@ -85,13 +86,16 @@ export function ListeScreen({ settings, onHistory }: Props) {
   return (
     <div className="p-4 space-y-4 max-w-2xl mx-auto">
       <h2 className="text-xl font-bold">Listen</h2>
-      <textarea
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        rows={4}
-        className="w-full p-2 bg-gray-900 text-white rounded border border-gray-700"
-        placeholder="Diktiere oder tippe deine Liste…"
-      />
+      <div className="flex gap-2 items-start">
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          rows={4}
+          className="flex-grow p-2 bg-gray-900 text-white rounded border border-gray-700"
+          placeholder="Diktiere oder tippe deine Liste…"
+        />
+        <MicButton lang="de-DE" onText={(t) => setInput((prev) => (prev ? prev + ' ' + t : t))} />
+      </div>
       <button
         onClick={handleGenerate}
         disabled={loading}
