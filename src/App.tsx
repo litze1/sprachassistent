@@ -43,6 +43,7 @@ export function App() {
       apiKey: settings.apiKey,
       modelId: settings.modelId,
       fallbackModelIds: settings.fallbackModelIds,
+      useReasoningParam: settings.useReasoningParam,
     })
 
     setIsLoadingModels(true)
@@ -74,6 +75,7 @@ export function App() {
       apiKey: settings.apiKey,
       modelId: testModelId,
       fallbackModelIds: [],
+      useReasoningParam: settings.useReasoningParam,
     })
 
     // (a) Key gültig
@@ -82,7 +84,7 @@ export function App() {
     // (b) einfache Textanfrage (mit reasoning effort low, um Tokens zu sparen)
     const textResult = await provider.chat({
       messages: [{ role: 'user', content: 'Antworte nur mit "OK".' }],
-      maxTokens: 256,
+      maxTokens: settings.maxTokensText ?? 2048,
       reasoningEffort: 'low',
     })
     if (!textResult.content.includes('OK')) {

@@ -50,6 +50,11 @@ export interface AppSettings {
   theme: Theme
   /** Zuletzt verwendeter Modus. */
   lastMode: Mode
+  /** Erweitert: max_tokens pro Anfrage (Text/Nachricht/Übersetzen/Liste/Termin). */
+  maxTokensText?: number
+  maxTokensList?: number
+  /** Reasoning-Parameter senden, wenn das Modell ihn unterstützt. */
+  useReasoningParam?: boolean
 }
 
 export interface HistoryEntry {
@@ -70,9 +75,12 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   apiKey: '',
-  modelId: 'openrouter/free',
+  modelId: '',
   fallbackModelIds: [],
   onlyFreeModels: true,
   theme: 'system',
   lastMode: 'liste',
+  maxTokensText: 2048,
+  maxTokensList: 2048,
+  useReasoningParam: true,
 }

@@ -37,6 +37,7 @@ export interface OpenRouterConfig {
   modelId: string
   fallbackModelIds: string[]
   onlyFreeModels?: boolean
+  useReasoningParam?: boolean
   baseUrl?: string
   /** Für Tests: ersetzt die fetch-Funktion. */
   fetchImpl?: typeof fetch
@@ -108,13 +109,15 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       max_tokens: maxTokens,
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
     }
-    // Reasoning-Parameter, falls das Modell es unterstützt (niedriger Aufwand, um
-    // Tokens nicht ins Nachdenken zu stecken). OpenRouter akzeptiert 'reasoning'.
-    if (request.reasoningEffort) {
-      body.reasoning = { effort: request.reasoningEffort }
-    }
-    if (request.excludeReasoning) {
-      body.reasoning = { exclude: true }
+    // Reasoning-Parameter nur senden, wenn das gewählte Modell ihn unterstützt.
+    // Wir prüfen anhand der Modellliste; wenn unbekannt, nicht senden (kein 400/404).
+    const modelSupportsReasoning = models.find((m) => m.id === modelsToTry[0])?.supportedParameters?.includes('reasoning')
+    if (config.useReasoningParam && modelSupportsReasoning) {
+      if (request.reasoningEffort) {
+        body.reasoning = { effort: request.reasoningEffort }
+      } else if (request.excludeReasoning) {
+        body.reasoning = { exclude: true }
+      }
     }
     if (request.jsonSchema) {
       body.response_format = {
@@ -250,10 +253,13 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
     let attempts = 0
     const maxAttempts = 2 // Erstversuch + maximal ein Wiederholungsversuch
 
+    // Nur bei leerem Inhalt: nächstes Modell aus der Fallback-Liste probieren.
+    let triedModels = [...modelsToTry]
+
     while (attempts < maxAttempts) {
       attempts++
       try {
-        const result = await requestChat(modelsToTry, {
+        const result = await requestChat(triedModels, {
           messages: options.messages,
           maxTokens: options.maxTokens,
           temperature: options.temperature,
@@ -273,17 +279,16 @@ export function createOpenRouter(config: OpenRouterConfig): OpenRouterLlm {
       } catch (error) {
         lastError = error
         const is429 = error instanceof OpenRouterHttpError && error.status === 429
-        const isEmptyContent = error instanceof Error && error.message.includes('lieferte keinen Text')
-        // 429: einmal mit Wartezeit wiederholen. Leere Antwort: einmal kurz
-        // wiederholen, da openrouter/free bei jedem Aufruf ein anderes freies
-        // Modell wählt und manche leer antworten.
-        if ((is429 || isEmptyContent) && attempts < maxAttempts) {
-          if (is429) {
-            const waitMs = ((error as OpenRouterHttpError).retryAfter ?? 5) * 1000
-            await sleep(waitMs)
-          } else {
-            await sleep(800)
-          }
+        const isEmptyContent = error instanceof Error && (error.message.includes('lieferte keinen Text') || error.message.includes('Token-Limit zum Nachdenken'))
+        if (is429 && attempts < maxAttempts) {
+          const waitMs = ((error as OpenRouterHttpError).retryAfter ?? 5) * 1000
+          await sleep(waitMs)
+          continue
+        }
+        // Leere Antwort: einmal mit dem nächsten Modell aus der Fallback-Liste.
+        if (isEmptyContent && attempts < maxAttempts && triedModels.length > 1) {
+          triedModels = triedModels.slice(1)
+          await sleep(400)
           continue
         }
         break

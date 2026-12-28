@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { AppSettings, ModelInfo, Theme } from '../lib/types'
 import { getDiagnostics, clearDiagnostics } from '../providers/openrouter'
+import { isReasoningModel } from '../lib/models'
 import { formatModelPrice } from '../lib/cost'
 import { sortModelsForDisplay, filterModels } from '../lib/models'
 
@@ -27,6 +28,7 @@ export function SettingsScreen({
   })
   const [isTesting, setIsTesting] = useState(false)
   const [diag, setDiag] = useState(getDiagnostics())
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const refreshDiag = () => setDiag(getDiagnostics())
   const copyDiag = async () => {
     const text = JSON.stringify(diag, null, 2)
@@ -123,7 +125,7 @@ export function SettingsScreen({
                 <option value="">-- Modell wählen --</option>
                 {sortedModels.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({formatModelPrice(m)}){(m.supportedParameters ?? []).includes('response_format') || (m.supportedParameters ?? []).includes('structured_outputs') ? ' [SO]' : ''}
+                    {m.name} ({formatModelPrice(m)}){isReasoningModel(m) ? ' [R]' : ''}{(m.supportedParameters ?? []).includes('response_format') || (m.supportedParameters ?? []).includes('structured_outputs') ? ' [SO]' : ''}
                   </option>
                 ))}
               </>
@@ -200,6 +202,39 @@ export function SettingsScreen({
         </div>
       </section>
 
+      {/* Erweitert */}
+      <section className="space-y-4 border-t border-gray-800 pt-6">
+        <h3 className="text-lg font-semibold text-white">Erweitert</h3>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">max_tokens Text/Nachricht</label>
+            <input
+              type="number"
+              value={settings.maxTokensText ?? 2048}
+              onChange={(e) => onUpdate({ ...settings, maxTokensText: Number(e.target.value) })}
+              className="w-full p-2 bg-gray-900 text-white rounded border border-gray-700"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1">max_tokens Liste/Termin</label>
+            <input
+              type="number"
+              value={settings.maxTokensList ?? 2048}
+              onChange={(e) => onUpdate({ ...settings, maxTokensList: Number(e.target.value) })}
+              className="w-full p-2 bg-gray-900 text-white rounded border border-gray-700"
+            />
+          </div>
+        </div>
+        <label className="flex items-center gap-2 text-sm text-gray-300">
+          <input
+            type="checkbox"
+            checked={settings.useReasoningParam ?? true}
+            onChange={(e) => onUpdate({ ...settings, useReasoningParam: e.target.checked })}
+          />
+          Reasoning-Parameter senden (wenn Modell ihn unterstützt)
+        </label>
+      </section>
+
       {/* Diagnose */}
       <section className="space-y-2 border-t border-gray-800 pt-6">
         <div className="flex items-center justify-between">
@@ -216,7 +251,18 @@ export function SettingsScreen({
           ) : (
             diag.map((d, i) => (
               <div key={i} className={d.success ? 'text-green-400' : 'text-red-400'}>
-                {d.at} | req={d.requestedModel} | used={d.usedModel ?? '-'} | HTTP={d.httpStatus ?? '-'} | code={String(d.errorCode ?? '-')} | finish={d.finishReason ?? '-'} | contentLen={d.contentLength ?? 0} | type={d.contentType ?? '-'} | reasoning={d.hasReasoning ? 'yes' : 'no'} | complTok={d.completionTokens ?? 0} | reasTok={d.reasoningTokens ?? 0} | maxTok={d.maxTokens ?? 0} | {d.errorMessage ?? 'OK'} {d.errorMetadata ? JSON.stringify(d.errorMetadata) : ''} {d.rawSnippet ? `| raw=${d.rawSnippet}` : ''}
+                <div>
+                  {d.at} | {d.usedModel ?? d.requestedModel} | HTTP {d.httpStatus ?? '-'} | {d.finishReason ?? '-'} | {d.completionTokens ?? 0} Tok{d.reasoningTokens ? ` (${d.reasoningTokens} Reasoning)` : (d.hasReasoning ? ' (Reasoning vermutet)' : '')}
+                  {' '}
+                  <button onClick={() => setExpanded((e) => ({ ...e, [i]: !e[i] }))} className="underline">
+                    {expanded[i] ? 'Weniger' : 'Details'}
+                  </button>
+                </div>
+                {expanded[i] && (
+                  <pre className="whitespace-pre-wrap text-gray-300 mt-1">
+{JSON.stringify({ requestedModel: d.requestedModel, usedModel: d.usedModel, finishReason: d.finishReason, contentLength: d.contentLength, contentType: d.contentType, hasReasoning: d.hasReasoning, completionTokens: d.completionTokens, reasoningTokens: d.reasoningTokens, maxTokens: d.maxTokens, errorCode: d.errorCode, errorMessage: d.errorMessage, errorMetadata: d.errorMetadata, rawSnippet: d.rawSnippet }, null, 2)}
+                  </pre>
+                )}
               </div>
             ))
           )}
