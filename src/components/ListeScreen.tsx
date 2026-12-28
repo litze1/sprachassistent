@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { createOpenRouter } from '../providers/openrouter'
 import type { AppSettings } from '../lib/types'
 import { SYSTEM_PROMPTS } from '../lib/prompts'
+import { formatListForShare } from '../lib/shareList'
+import type { ShareListFormat } from '../lib/shareList'
 
 interface Props {
   settings: AppSettings
@@ -40,14 +42,23 @@ export function ListeScreen({ settings, onHistory }: Props) {
     }
   }
 
+  const [format, setFormat] = useState<ShareListFormat>(settings.shareListFormat ?? 'dash')
+  const [preview, setPreview] = useState(false)
+
+  const shareText = formatListForShare({ title: 'Liste', items, format })
+
   const handleShare = async () => {
-    const text = items.join('\n')
     if (navigator.share) {
-      try { await navigator.share({ title: 'Liste', text }) } catch { /* cancelled */ }
+      try { await navigator.share({ title: 'Liste', text: shareText }) } catch { /* cancelled */ }
     } else {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(shareText)
       alert('In Zwischenablage kopiert.')
     }
+  }
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(shareText)
+    alert('Kopiert.')
   }
 
   const handleExport = () => {
@@ -104,12 +115,29 @@ export function ListeScreen({ settings, onHistory }: Props) {
               </li>
             ))}
           </ul>
-          <div className="flex gap-2 flex-wrap">
-            <button onClick={handleShare} className="px-3 py-1 bg-gray-800 rounded text-sm">Teilen</button>
-            <button onClick={handleExport} className="px-3 py-1 bg-gray-800 rounded text-sm">Export JSON</button>
-            <label className="px-3 py-1 bg-gray-800 rounded text-sm cursor-pointer">
-              Import JSON <input type="file" accept="application/json" onChange={handleImport} className="hidden" />
-            </label>
+          <div className="space-y-2">
+            <label className="block text-xs text-gray-400">Format</label>
+            <select
+              value={format}
+              onChange={(e) => setFormat(e.target.value as ShareListFormat)}
+              className="p-2 bg-gray-900 text-white rounded border border-gray-700"
+            >
+              <option value="dash">- Eintrag (Standard)</option>
+              <option value="checkbox">☐ Eintrag (Checkbox)</option>
+              <option value="numbered">1. Eintrag (nummeriert)</option>
+            </select>
+            <div className="flex gap-2 flex-wrap">
+              <button onClick={handleShare} className="px-3 py-1 bg-gray-800 rounded text-sm">Teilen</button>
+              <button onClick={handleCopy} className="px-3 py-1 bg-gray-800 rounded text-sm">Als Text kopieren</button>
+              <button onClick={() => setPreview((p) => !p)} className="px-3 py-1 bg-gray-800 rounded text-sm">{preview ? 'Vorschau ausblenden' : 'Vorschau'}</button>
+              <button onClick={handleExport} className="px-3 py-1 bg-gray-800 rounded text-sm">Export JSON</button>
+              <label className="px-3 py-1 bg-gray-800 rounded text-sm cursor-pointer">
+                Import JSON <input type="file" accept="application/json" onChange={handleImport} className="hidden" />
+              </label>
+            </div>
+            {preview && (
+              <pre className="whitespace-pre-wrap text-xs bg-gray-950 border border-gray-800 rounded p-2">{shareText}</pre>
+            )}
           </div>
         </div>
       )}

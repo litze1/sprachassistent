@@ -55,6 +55,8 @@ export interface AppSettings {
   maxTokensList?: number
   /** Reasoning-Parameter senden, wenn das Modell ihn unterstützt. */
   useReasoningParam?: boolean
+  /** Format für geteilte Listen. */
+  shareListFormat?: 'dash' | 'checkbox' | 'numbered'
 }
 
 export interface HistoryEntry {
