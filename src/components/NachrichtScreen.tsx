@@ -143,12 +143,29 @@ export function NachrichtScreen({ settings }: Props) {
               </div>
             </div>
           </div>
-          <button
-            onClick={() => navigator.clipboard.writeText(nachher).then(() => alert('Kopiert.'))}
-            className="px-3 py-1 bg-gray-800 rounded text-sm"
-          >
-            Nachher kopieren
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => navigator.clipboard.writeText(nachher).then(() => alert('Kopiert.'))}
+              className="px-3 py-1 bg-gray-800 rounded text-sm"
+            >
+              Nachher kopieren
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  if (navigator.share) {
+                    await navigator.share({ title: 'Nachricht', text: nachher })
+                  } else {
+                    await navigator.clipboard.writeText(nachher)
+                    alert('In Zwischenablage kopiert.')
+                  }
+                } catch { /* abgebrochen */ }
+              }}
+              className="px-3 py-1 bg-gray-800 rounded text-sm"
+            >
+              Teilen
+            </button>
+          </div>
         </div>
       )}
     </div>

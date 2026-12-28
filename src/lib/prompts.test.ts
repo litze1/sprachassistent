@@ -9,7 +9,7 @@ describe('System-Prompts (prompts.ts)', () => {
     expect(SYSTEM_PROMPTS.nachrichtKuerzen).toContain('Erfinde keine')
     expect(SYSTEM_PROMPTS.nachrichtAnweisung('Test')).toContain('Erfinde keine')
     expect(SYSTEM_PROMPTS.termin('2026-12-27T10:00:00', 'Europe/Berlin')).toContain('Erfinde keine')
-    expect(SYSTEM_PROMPTS.uebersetzen('Spanisch')).toContain('Erfinde nichts')
+    expect(SYSTEM_PROMPTS.uebersetzen('Spanisch')).toContain('Do not invent anything')
   })
 
   it('verlangt für Liste valides JSON-Array', () => {

@@ -74,6 +74,41 @@ export function TerminScreen({ settings }: { settings: AppSettings }) {
           {termin.location && <p>Ort: {termin.location}</p>}
           {termin.notes && <p>Notizen: {termin.notes}</p>}
           <button onClick={handleIcs} className="px-3 py-1 bg-gray-800 rounded text-sm">.ics herunterladen</button>
+          <button
+            onClick={() => {
+              const text = [
+                termin.title,
+                termin.start + ' – ' + termin.end,
+                termin.location ? 'Ort: ' + termin.location : '',
+                termin.notes ? 'Notizen: ' + termin.notes : '',
+              ].filter(Boolean).join('\n')
+              navigator.clipboard.writeText(text).then(() => alert('Kopiert.'))
+            }}
+            className="px-3 py-1 bg-gray-800 rounded text-sm"
+          >
+            Kopieren
+          </button>
+          <button
+            onClick={async () => {
+              const text = [
+                termin.title,
+                termin.start + ' – ' + termin.end,
+                termin.location ? 'Ort: ' + termin.location : '',
+                termin.notes ? 'Notizen: ' + termin.notes : '',
+              ].filter(Boolean).join('\n')
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: 'Termin', text })
+                } else {
+                  await navigator.clipboard.writeText(text)
+                  alert('In Zwischenablage kopiert.')
+                }
+              } catch { /* abgebrochen */ }
+            }}
+            className="px-3 py-1 bg-gray-800 rounded text-sm"
+          >
+            Teilen
+          </button>
         </div>
       )}
     </div>

@@ -54,9 +54,9 @@ REGELN:
 }
 - Kein Markdown, kein zusätzlicher Text.`,
 
-  uebersetzen: (zielSprache: string) => `Du bist ein präziser Übersetzer.
-REGELN:
-- Übersetze den Text genau in die Zielsprache: ${zielSprache}.
-- Ändere keine Namen, Zahlen, Daten oder Fakten. Erfinde nichts.
-- Gib NUR die fertige Übersetzung zurück, ohne Kommentare.`,
+  uebersetzen: (zielSprache: string) => `You are a precise translator.
+RULES:
+- Translate the text exactly into the target language: ${zielSprache}.
+- Do not change names, numbers, dates or facts. Do not invent anything.
+- Output only the final translation, without comments.`,
 } as const
