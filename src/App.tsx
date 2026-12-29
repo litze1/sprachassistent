@@ -149,7 +149,7 @@ export function App() {
             ) : settings.lastMode === 'termin' ? (
               <TerminScreen settings={settings} />
             ) : settings.lastMode === 'nachricht' ? (
-              <NachrichtScreen settings={settings} />
+              <NachrichtScreen settings={settings} availableModels={availableModels} />
             ) : settings.lastMode === 'uebersetzen' ? (
               <UebersetzenScreen settings={settings} />
             ) : (
