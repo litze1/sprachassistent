@@ -191,6 +191,30 @@ export function NachrichtScreen({ settings, availableModels = [] }: Props) {
     }
   }
 
+  const handleShareInput = async () => {
+    const text = input
+    if (!text.trim()) return
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Diktat', text })
+      } else {
+        await navigator.clipboard.writeText(text)
+        alert('In Zwischenablage kopiert.')
+      }
+    } catch { /* abgebrochen */ }
+  }
+
+  const handleCopyInput = async () => {
+    const text = input
+    if (!text.trim()) return
+    try {
+      await navigator.clipboard.writeText(text)
+      alert('Kopiert.')
+    } catch {
+      alert('Zwischenablage nicht verfügbar.')
+    }
+  }
+
   const vorherWortzahl = vorher ? vorher.trim().split(/\s+/).length : 0
   const nachherWortzahl = ergebnis ? ergebnis.trim().split(/\s+/).length : 0
 
@@ -208,7 +232,25 @@ export function NachrichtScreen({ settings, availableModels = [] }: Props) {
             className="flex-grow p-2 bg-gray-900 text-white rounded border border-gray-700"
             placeholder="Nachrichtentext eingeben oder diktieren…"
           />
-          <MicButton lang="de-DE" onText={(t) => setInput((p) => (p ? p + ' ' + t : t))} />
+          <div className="flex flex-col gap-2">
+            <MicButton lang="de-DE" onText={(t) => setInput((p) => (p ? p + ' ' + t : t))} />
+            <button
+              onClick={handleCopyInput}
+              disabled={!input.trim()}
+              title="Eingabe kopieren"
+              className="p-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-700/50 disabled:text-gray-500 rounded text-xs"
+            >
+              📋
+            </button>
+            <button
+              onClick={handleShareInput}
+              disabled={!input.trim()}
+              title="Eingabe teilen"
+              className="p-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-700/50 disabled:text-gray-500 rounded text-xs"
+            >
+              🔗
+            </button>
+          </div>
         </div>
       </div>
 

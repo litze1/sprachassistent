@@ -94,7 +94,38 @@ export function ListeScreen({ settings, onHistory }: Props) {
           className="flex-grow p-2 bg-gray-900 text-white rounded border border-gray-700"
           placeholder="Diktiere oder tippe deine Liste…"
         />
-        <MicButton lang="de-DE" onText={(t) => setInput((prev) => (prev ? prev + ' ' + t : t))} />
+        <div className="flex flex-col gap-2">
+          <MicButton lang="de-DE" onText={(t) => setInput((prev) => (prev ? prev + ' ' + t : t))} />
+          <button
+            onClick={() => {
+              if (!input.trim()) return
+              navigator.clipboard.writeText(input).then(() => alert('Kopiert.'))
+            }}
+            disabled={!input.trim()}
+            title="Eingabe kopieren"
+            className="p-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-700/50 disabled:text-gray-500 rounded text-xs"
+          >
+            📋
+          </button>
+          <button
+            onClick={async () => {
+              if (!input.trim()) return
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: 'Eingabe Liste', text: input })
+                } else {
+                  await navigator.clipboard.writeText(input)
+                  alert('In Zwischenablage kopiert.')
+                }
+              } catch { /* ignore */ }
+            }}
+            disabled={!input.trim()}
+            title="Eingabe teilen"
+            className="p-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-700/50 disabled:text-gray-500 rounded text-xs"
+          >
+            🔗
+          </button>
+        </div>
       </div>
       <button
         onClick={handleGenerate}

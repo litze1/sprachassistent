@@ -185,7 +185,7 @@ export function App() {
 
       {/* Footer / Status Bar */}
       <footer className="p-2 px-4 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 text-[10px] text-gray-500 flex justify-between items-center">
-        <span>v0.1.0-alpha</span>
+        <span>v0.1.0-alpha · Build 2026-12-29 13:08</span>
         <div className="flex items-center gap-2">
           {settings.apiKey ? (
             <span className="flex items-center gap-1 text-green-600 dark:text-green-500">

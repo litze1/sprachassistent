@@ -182,6 +182,16 @@ export function SettingsScreen({
         </div>
       </section>
 
+      {/* App-Info & Version */}
+      <section className="space-y-4 border-t border-gray-800 pt-6">
+        <h3 className="text-lg font-semibold text-white">App-Informationen</h3>
+        <div className="p-3 bg-gray-900 rounded border border-gray-800 space-y-1 text-xs text-gray-300">
+          <p><strong>Version:</strong> v0.1.0-alpha</p>
+          <p><strong>Build-Datum:</strong> 2026-12-29 13:08 CET</p>
+          <p><strong>Aktualisierung:</strong> Service Worker (autoUpdate) aktiv</p>
+        </div>
+      </section>
+
       {/* Erscheinungsbild */}
       <section className="space-y-4 border-t border-gray-800 pt-6">
         <h3 className="text-lg font-semibold text-white">Erscheinungsbild</h3>

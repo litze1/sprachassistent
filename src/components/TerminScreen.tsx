@@ -61,9 +61,46 @@ export function TerminScreen({ settings }: { settings: AppSettings }) {
   return (
     <div className="p-4 space-y-4 max-w-2xl mx-auto">
       <h2 className="text-xl font-bold">Termin</h2>
-      <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={4} className="w-full p-2 bg-gray-900 text-white rounded border border-gray-700" placeholder="Beschreibe den Termin…" />
-      <div className="flex justify-end">
-        <MicButton lang="de-DE" onText={(t) => setInput((prev) => (prev ? prev + ' ' + t : t))} />
+      <div className="flex gap-2 items-start">
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          rows={4}
+          className="flex-grow p-2 bg-gray-900 text-white rounded border border-gray-700"
+          placeholder="Beschreibe den Termin…"
+        />
+        <div className="flex flex-col gap-2">
+          <MicButton lang="de-DE" onText={(t) => setInput((prev) => (prev ? prev + ' ' + t : t))} />
+          <button
+            onClick={() => {
+              if (!input.trim()) return
+              navigator.clipboard.writeText(input).then(() => alert('Kopiert.'))
+            }}
+            disabled={!input.trim()}
+            title="Eingabe kopieren"
+            className="p-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-700/50 disabled:text-gray-500 rounded text-xs"
+          >
+            📋
+          </button>
+          <button
+            onClick={async () => {
+              if (!input.trim()) return
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: 'Eingabe Termin', text: input })
+                } else {
+                  await navigator.clipboard.writeText(input)
+                  alert('In Zwischenablage kopiert.')
+                }
+              } catch { /* ignore */ }
+            }}
+            disabled={!input.trim()}
+            title="Eingabe teilen"
+            className="p-2 bg-gray-800 hover:bg-gray-700 disabled:bg-gray-700/50 disabled:text-gray-500 rounded text-xs"
+          >
+            🔗
+          </button>
+        </div>
       </div>
       <button onClick={handleGenerate} disabled={loading} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 text-white rounded">{loading ? 'Lädt…' : 'Termin erstellen'}</button>
       {error && <p className="text-red-400 text-sm">{error}</p>}
